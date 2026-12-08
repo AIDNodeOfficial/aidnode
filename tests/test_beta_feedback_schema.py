@@ -35,6 +35,37 @@ def run_sql(db, sql):
     db.executescript(sql)
 
 
+def sql_statements(sql):
+    """Split a migration file on semicolons. Comments are not statements."""
+    statements = []
+    buffer = []
+    for line in sql.splitlines():
+        code = line.split("--", 1)[0]
+        buffer.append(code)
+        if code.rstrip().endswith(";"):
+            statement = "\n".join(buffer).strip()
+            if statement:
+                statements.append(statement)
+            buffer = []
+    tail = "\n".join(buffer).strip()
+    if tail:
+        statements.append(tail)
+    return statements
+
+
+def run_migration(db, sql):
+    """Run a migration file as one transaction, which is what D1 does for an executed file."""
+    db.execute("BEGIN")
+    try:
+        for statement in sql_statements(sql):
+            db.execute(statement)
+    except Exception:
+        db.rollback()
+        raise
+    else:
+        db.execute("COMMIT")
+
+
 def feedback_rows(db):
     return db.execute(
         f"SELECT {', '.join(COLUMNS)} FROM beta_feedback ORDER BY id"
@@ -107,6 +138,10 @@ class FeedbackSchemaTest(unittest.TestCase):
         self.assertIn(WIDE, migration)
         self.assertIn(NARROW, rollback)
         self.assertNotIn(WIDE, rollback)
+        for text in (migration, rollback):
+            for line in text.splitlines():
+                code = line.split("--", 1)[0].strip().upper()
+                self.assertFalse(code.startswith(("BEGIN", "COMMIT", "ROLLBACK", "SAVEPOINT", "RELEASE")))
         legacy = schema.replace(WIDE, NARROW, 1)
         db = connect()
         try:
@@ -122,8 +157,14 @@ class FeedbackSchemaTest(unittest.TestCase):
             before_rows = feedback_rows(db)
             before_master = other_master(db)
             self.assertEqual(len(before_rows), 4)
-            run_sql(db, migration)
-            run_sql(db, migration)
+            referencing = []
+            for (table,) in db.execute("SELECT name FROM sqlite_master WHERE type='table'"):
+                for fk in db.execute(f"PRAGMA foreign_key_list({table})"):
+                    if fk[2] == "beta_feedback":
+                        referencing.append(table)
+            self.assertEqual(referencing, [])
+            run_migration(db, migration)
+            run_migration(db, migration)
             self.assertEqual(feedback_rows(db), before_rows)
             self.assertEqual(other_master(db), before_master)
             self.assertIsNone(db.execute(
@@ -169,14 +210,16 @@ class FeedbackSchemaTest(unittest.TestCase):
                     ("fb-dup", "op-1", 10, "repair", "yes", "yes", "no", "resolved"),
                 )
             with self.assertRaises(sqlite3.IntegrityError):
-                run_sql(db, rollback)
-            db.rollback()
+                run_migration(db, rollback)
+            self.assertIsNone(db.execute(
+                "SELECT name FROM sqlite_master WHERE name='beta_feedback_legacy'"
+            ).fetchone())
             self.assertEqual(
                 sorted(row[3] for row in feedback_rows(db)),
                 ["monitor", "overall", "recovery", "repair", "verify", "witness"],
             )
             db.execute("DELETE FROM beta_feedback WHERE service IN ('monitor','recovery')")
-            run_sql(db, rollback)
+            run_migration(db, rollback)
             self.assertEqual(feedback_rows(db), before_rows)
             self.assertEqual(other_master(db), before_master)
             self.assertIn(NARROW, db.execute(

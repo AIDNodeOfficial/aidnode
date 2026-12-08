@@ -3,8 +3,8 @@
 -- If any row uses monitor or recovery, the copy fails and the widened table
 -- is left unchanged. Export or remove those rows before retrying.
 -- Forward file: migrations/0001_beta_feedback_service_labels.sql
-
-BEGIN TRANSACTION;
+-- D1 applies this file atomically and rejects explicit transaction statements.
+-- No other table references beta_feedback, so DROP TABLE is valid with foreign keys on.
 
 CREATE TABLE beta_feedback_legacy (
   id TEXT PRIMARY KEY,
@@ -34,5 +34,3 @@ DROP TABLE beta_feedback;
 ALTER TABLE beta_feedback_legacy RENAME TO beta_feedback;
 
 CREATE INDEX beta_feedback_by_date ON beta_feedback(submitted_at);
-
-COMMIT;
