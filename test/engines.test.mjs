@@ -100,6 +100,21 @@ test('tool descriptions say when to use each tool; names unchanged',()=>{
  assert.deepEqual(enhancedToolSpecs.map(t=>t.name),['repair','verify','witness','monitor','recovery']);
  for(const t of enhancedToolSpecs){assert.match(t.description,/Use (after|to|when)/);assert.ok(t.description.length<=400,t.name)}
 });
+test('beta feedback accepts the five tools plus overall and rejects other labels',async()=>{
+ const labels=['repair','verify','witness','monitor','recovery','overall'];
+ const spec=await (await worker.fetch(new Request('https://x.test/openapi.json'))).json();
+ assert.deepEqual(spec.paths['/beta/feedback'].post.requestBody.content['application/json'].schema.properties.service.enum,labels);
+ const mcp=await (await worker.fetch(new Request('https://x.test/mcp',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/list'})}),{DB:{}})).json();
+ const fb=mcp.result.tools.find(t=>t.name==='submit_beta_feedback');
+ assert.deepEqual(fb.inputSchema.properties.service.enum,labels);
+ assert.deepEqual(enhancedToolSpecs.map(t=>t.name),['repair','verify','witness','monitor','recovery']);
+ const inserted=[];
+ const DB={prepare(sql){return {bind(...args){return {async first(){if(sql.includes('beta_accounts'))return {completed_calls:10};if(sql.includes('FROM accounts'))return {id:'acct-1',name:'test',status:'trial',trial_used:10,credit_units:0};return null;},async run(){inserted.push(args[3]);return {meta:{changes:1}};}}}}}};
+ const post=service=>worker.fetch(new Request('https://x.test/beta/feedback',{method:'POST',headers:{authorization:'Bearer bs_unit_test_feedback_key_0001','content-type':'application/json'},body:JSON.stringify({checkpoint:10,service,helpful:'yes',would_reuse:'unsure',would_pay_half_cent:'no',outcome:'not_applicable',comment:''})}),{DB,BETA_MODE:'open'});
+ for(const service of labels){const res=await post(service);assert.equal(res.status,200,service);const body=await res.json();assert.equal(body.ok,true);assert.equal(body.charged_usd,'0.00');}
+ for(const service of ['unknown_tool','Monitor','recovery ']){const res=await post(service);assert.equal(res.status,400,service);assert.equal((await res.json()).error,'invalid_service_or_outcome');}
+ assert.deepEqual(inserted,labels);
+});
 test('/docs no longer says registry publication is pending',async()=>{
  const res=await worker.fetch(new Request('https://x.test/docs'),{BETA_MODE:'open'});
  const h=await res.text();
