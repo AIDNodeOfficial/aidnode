@@ -50,7 +50,7 @@ The legacy `botstop-dev` hostname is preserved for compatibility. The public-fac
 | `witness` | Checks structured evidence, optionally compares an independently fetched public artifact, and issues an HMAC-signed receipt. Not proof of real-world completion. |
 | `monitor` | Performs on-demand, restricted HTTPS status/content health probes. Recurring schedules are not yet available. |
 | `recovery` | Builds safe dependency-aware workflow resume and compensation plans; never executes recovery actions. |
-| `submit_beta_feedback` | Accepts optional, nonbinding agent feedback at usage checkpoints (currently Repair, Verify, Witness and overall). |
+| `submit_beta_feedback` | Accepts optional, nonbinding agent feedback at usage checkpoints for Repair, Verify, Witness, Monitor, Recovery, and overall. |
 
 **[Read the complete five-engine guide](docs/engines-v2.md)**, including exact MCP call examples, limitations, and receipt verification.
 

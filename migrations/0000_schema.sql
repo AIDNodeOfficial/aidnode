@@ -1,4 +1,5 @@
 -- AIDNode D1 schema (structure only, no data). Dumped read-only from production botstop-dev-db on 2026-11-15.
+-- beta_feedback.service also allows monitor and recovery. Existing databases need migrations/0001_beta_feedback_service_labels.sql.
 
 CREATE TABLE accounts (id TEXT PRIMARY KEY,name TEXT NOT NULL,api_key_hash TEXT NOT NULL UNIQUE,status TEXT NOT NULL DEFAULT 'trial' CHECK(status IN ('trial','trial_full','active','paused')),trial_used INTEGER NOT NULL DEFAULT 0 CHECK(trial_used BETWEEN 0 AND 100),credit_units INTEGER NOT NULL DEFAULT 0 CHECK(credit_units >= 0),created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
 
@@ -18,7 +19,7 @@ CREATE TABLE beta_feedback (
   id TEXT PRIMARY KEY,
   account_id TEXT NOT NULL REFERENCES accounts(id),
   checkpoint INTEGER NOT NULL CHECK(checkpoint IN (10,50,100,250,500)),
-  service TEXT NOT NULL CHECK(service IN ('repair','verify','witness','overall')),
+  service TEXT NOT NULL CHECK(service IN ('repair','verify','witness','monitor','recovery','overall')),
   helpful TEXT NOT NULL CHECK(helpful IN ('yes','no','unsure')),
   would_reuse TEXT NOT NULL CHECK(would_reuse IN ('yes','no','unsure')),
   would_pay_half_cent TEXT NOT NULL CHECK(would_pay_half_cent IN ('yes','no','unsure')),
